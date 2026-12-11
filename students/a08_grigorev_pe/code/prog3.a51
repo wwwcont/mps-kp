@@ -1,40 +1,63 @@
-; Григорьев П.Е., А-08-23, 4, v1
-$INCLUDE (vars.inc)             ; адреса, биты, константы варианта; в файл для робота mpscode вклеит его текст
-DSEG AT 30h
-; здесь объявление переменных (счётчик тиков и т. п.)
+; Григорьев Петр Евгеньевич, А-08-23, 4, 1
+
+$MOD51
+
+CS_EN     BIT 0B4h   ; 
+Y1_STB    BIT 094h   ; 
+T1_COUNT  EQU 4      ; 
+T1_LOAD   EQU 0AC70h ;
+
 CSEG AT 0h
-        sjmp START
-org 03h ; "заглушка" для INT0
-        nop
-        reti
-org 0bh                         ; Timer0 — тик для отсчёта T1
-        ljmp T0Isr
-org 13h ; "заглушка" для INT1
-        nop
-        reti
-org 1bh ; "заглушка" для Tmr1_ovf
-        nop
-        reti
-org 23h ; "заглушка" для UART
-        nop
-        reti
-org 2bh
+        SJMP START
+ORG 03h
+        NOP
+        RETI
+ORG 0Bh
+        LJMP TIMER0_ISR
+ORG 13h
+        NOP
+        RETI
+ORG 1Bh
+        NOP
+        RETI
+ORG 23h
+        NOP
+        RETI
+ORG 2Bh
+        NOP
+        RETI
+ORG 30h
 START:
-; Инициализация МК **********************************************
-        mov SP, #07h
-        ; TODO: CS_EN = 1; PIN_Y1 = 1 (строб пассивен); TMOD для Timer0; разрешить ET0 и EA
-        call Y1Start ; %proc%
-        jmp $ ; %stop%
+        MOV IE,#82h
+        MOV SP,#07h
+        MOV PSW,#00h
+        MOV TCON,#00h
+        MOV TMOD,#11h
+        SETB CS_EN
+        SETB P3.2
+        SETB P3.3
+        MOV IP,#00h
+        SETB Y1_STB
+        MOV R0,#T1_COUNT
+        CALL MAKE_Y1 ; %proc%
+        JMP $ ; %stop%
 
-; Y1Start — начало строба Y1 = 0 длительностью T1 на PIN_Y1; конец — в обработчике Timer0.
-; Вход, выход: нет.
-; TODO: что портит
-Y1Start:
-        ; TODO: PIN_Y1 = 0, запустить отсчёт Y1_TICKS тиков по TICK_H:TICK_L (в цикле не ждать!)
-        ret
+MAKE_Y1:
+        MOV R0,#T1_COUNT
+        CLR TR0
+        CLR TF0
+        MOV TH0,#HIGH T1_LOAD
+        MOV TL0,#LOW T1_LOAD
+        SETB ET0
+        SETB EA
+        CLR Y1_STB
+        SETB TR0
+        RET
 
-; T0Isr — тик Timer0: перезагрузка, счёт тиков, по окончании T1 — PIN_Y1 = 1.
-T0Isr:
-        ; TODO
-        reti
+TIMER0_ISR:
+        DJNZ R0,T0_RETURN
+        CLR TR0
+        SETB Y1_STB
+T0_RETURN:
+        RETI
 END

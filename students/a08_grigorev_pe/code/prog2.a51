@@ -1,36 +1,90 @@
-; Григорьев П.Е., А-08-23, 4, v1
-$INCLUDE (vars.inc)             ; адреса, биты, константы варианта; в файл для робота mpscode вклеит его текст
-DSEG AT 30h
-; здесь объявление переменных (если нужны)
-CSEG AT 0h
-        sjmp START
-org 03h ; "заглушка" для INT0
-        nop
-        reti
-org 0bh ; "заглушка" для Tmr0_ovf
-        nop
-        reti
-org 13h ; "заглушка" для INT1
-        nop
-        reti
-org 1bh ; "заглушка" для Tmr1_ovf
-        nop
-        reti
-org 23h ; "заглушка" для UART
-        nop
-        reti
-org 2bh
-START:
-; Инициализация МК **********************************************
-        mov SP, #07h
-        ; TODO: CS_EN = 1; буфер пуст: HEAD = TAIL = BUF_START, F_EMPTY = 1, F_OVF = 0
-        call BufRead ; %proc%
-        jmp $ ; %stop%
+; Григорьев Петр Евгеньевич, А-08-23, 4, 1
 
-; BufRead — чтение самого старого отсчёта из кольцевого буфера.
-; Вход: нет. Выход: A — отсчёт; F_EMPTY — буфер опустел; F_OVF сброшен (буфер больше не полон).
-; TODO: что делать при пустом буфере; что портит
-BufRead:
-        ; TODO: movx по адресу TAIL, TAIL на следующую ячейку (BUF_END → BUF_START), флаги
-        ret
+$MOD51
+
+CS_EN     BIT 0B4h   ; 
+BUF_BASE  EQU 6000h  ; 
+BUF_END   EQU 65A8h  ; 
+HEAD_L    DATA 40h   ; 
+HEAD_H    DATA 41h   ; 
+TAIL_L    DATA 42h   ; 
+TAIL_H    DATA 43h   ;
+BUF_EMPTY BIT 04h    ; 
+BUF_FULL  BIT 0Ch    ; 
+
+CSEG AT 0h
+        SJMP START
+ORG 03h
+        NOP
+        RETI
+ORG 0Bh
+        NOP
+        RETI
+ORG 13h
+        NOP
+        RETI
+ORG 1Bh
+        NOP
+        RETI
+ORG 23h
+        NOP
+        RETI
+ORG 2Bh
+        NOP
+        RETI
+ORG 30h
+START:
+        MOV IE,#00h
+        MOV SP,#07h
+        MOV PSW,#00h
+        MOV TCON,#00h
+        MOV TMOD,#11h
+        SETB CS_EN
+        SETB P3.2
+        SETB P3.3
+        MOV IP,#00h
+        MOV HEAD_L,#LOW BUF_BASE
+        MOV HEAD_H,#HIGH BUF_BASE
+        MOV TAIL_L,#LOW BUF_BASE
+        MOV TAIL_H,#HIGH BUF_BASE
+        SETB BUF_EMPTY
+        CLR BUF_FULL
+        CALL BUF_READ ; %proc%
+        JMP $ ; %stop%
+
+BUF_READ:
+        MOV DPL,TAIL_L
+        MOV DPH,TAIL_H
+        SETB CS_EN
+        MOVX A,@DPTR
+        INC DPTR
+        CALL WRAP_DPTR
+        MOV TAIL_L,DPL
+        MOV TAIL_H,DPH
+        CLR BUF_FULL
+        PUSH ACC
+        MOV A,DPL
+        CJNE A,HEAD_L,READ_NONEMPTY
+        MOV A,DPH
+        CJNE A,HEAD_H,READ_NONEMPTY
+        SETB BUF_EMPTY
+        SJMP READ_RESTORE
+READ_NONEMPTY:
+        CLR BUF_EMPTY
+READ_RESTORE:
+        POP ACC
+        RET
+
+WRAP_DPTR:
+        PUSH ACC
+        PUSH PSW
+        MOV A,DPH
+        CJNE A,#HIGH BUF_END,WRAP_EXIT
+        MOV A,DPL
+        CJNE A,#LOW BUF_END,WRAP_EXIT
+        MOV DPTR,#BUF_BASE
+WRAP_EXIT:
+        POP PSW
+        POP ACC
+        RET
 END
