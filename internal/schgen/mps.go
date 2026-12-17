@@ -948,9 +948,10 @@ func (b *builder) power() {
 	last := xs + float64(n-1)*pitch
 	b.Wire(Pt{x, yv}, Pt{last, yv})
 	b.Wire(Pt{x, yg}, Pt{last, yg})
-	xc := b.conn("xsPwr", "pwr", "CONN_PWR", "XS1", Pt{175.26, yv})
-	b.Wire(Pt{last, yv}, cp(xc, 1))
-	b.Wire(Pt{last, yg}, Pt{168.91, yg}, Pt{168.91, cp(xc, 2).Y}, cp(xc, 2))
+	xc := b.conn("xsPwr", "pwr", "CONN_PWR", "XS1", Pt{175.26 + b.Sheet.J.PwrConnDX, yv + b.Sheet.J.PwrConnDY})
+	wx := 168.91 + b.Sheet.J.PwrConnDX
+	b.Wire(Pt{last, yv}, Pt{wx, yv}, Pt{wx, cp(xc, 1).Y}, cp(xc, 1))
+	b.Wire(Pt{last, yg}, Pt{wx, yg}, Pt{wx, cp(xc, 2).Y}, cp(xc, 2))
 	b.moveSince(mark, 0, b.Sheet.J.PwrDY)
 
 	if b.v.Decoder {
@@ -976,6 +977,27 @@ func (b *builder) notes() {
 		fmt.Sprintf("4. %s, %s устанавливать рядом с ZQ1.", b.Roles["cX1"].Ref, b.Roles["cX2"].Ref),
 	}
 	if b.Fixes != nil {
+		var keys []string
+		for old := range b.Fixes.NoteReplace {
+			keys = append(keys, old)
+		}
+		sort.Strings(keys)
+		for _, old := range keys {
+			if old == "" {
+				b.FixErrs = append(b.FixErrs, "note_replace: исходный фрагмент не должен быть пустым")
+				continue
+			}
+			found := false
+			for i := range lines {
+				if strings.Contains(lines[i], old) {
+					found = true
+					lines[i] = strings.ReplaceAll(lines[i], old, b.Fixes.NoteReplace[old])
+				}
+			}
+			if !found {
+				b.FixErrs = append(b.FixErrs, fmt.Sprintf("note_replace: текст «%s» не найден в «Примечаниях»", old))
+			}
+		}
 		for _, l := range b.Fixes.NoteAdd {
 			lines = append(lines, fmt.Sprintf("%d. %s", len(lines), strings.TrimSpace(l)))
 		}
